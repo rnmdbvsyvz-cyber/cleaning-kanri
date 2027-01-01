@@ -42,7 +42,7 @@
       window.APP=window['SIDE_'+s]({ON,EVERY,FETCH,TILE,ROUTE,HEAD,LOGO:base.logo,INVOICE:p=>core.invoice(p.split('/').pop())})};
     const staff=id=>{const l=core.stores();store=(l.find(x=>x.id===(id||store))||l[0]).id;try{localStorage.setItem('store',store)}catch(e){}run('s',store)};
     const st=document.createElement('link');st.rel='stylesheet';st.href='app.css';await new Promise((ok,ng)=>{st.onload=ok;st.onerror=ng;document.head.append(st)});document.head.querySelectorAll('style').forEach(s=>s.remove());
-    side==='o'?run('o'):staff();
+    side==='o'&&document.documentElement.dataset.side!=='s'?run('o'):staff();
   }
   f.onsubmit=async ev=>{ev.preventDefault();btn.disabled=true;msg.textContent='';btn.textContent='開いています…';
     try{const j=await get('data.json'),k=await derive(pw.value.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]/g,''),j);let side='o',b=await open(j.o,k);if(!b){side='s';b=await open(j.s,k)}

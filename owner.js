@@ -108,7 +108,7 @@ const TABS=[['home','経営','yen'],['map','地図','pin'],['disaster','アラ�
 const stT=s=>`<span class="tag ${{'承認':'ok','発注済':'ok','送信済み':'ok','入金済':'ok','採用':'ok','全員無事':'ok','要判断':'wa','申請':'wa','下書き':'wa','未送信':'wa','確認中':'wa','応募':'wa','失敗':'ng','助けが必要':'ng','却下':'','発行済':''}[s]||''}">${esc(s)}</span>`;
 const segs=(k,l)=>`<div class="seg">${l.map(([v,t],i)=>`<button data-a="seg" data-k="${k}" data-v="${v}" aria-pressed="${(S.seg[k]||l[0][0])===v}">${t}</button>`).join('')}</div>`;
 const segOf=(k,d)=>S.seg[k]||d;
-const link=p=>p==='s'?location.origin+location.pathname:'応募フォームは、本番のサーバーに置くと使えます';
+const link=p=>p==='s'?new URL('staff.html',location.href).href:'応募フォームは、本番のサーバーに置くと使えます';
 const mon=()=>`<div class="bar"><button class="ico" data-a="mon" data-n="-1" aria-label="前の月">${ic('back')}</button><h2 class="g" style="text-align:center">${ymJ(S.ym)}</h2><button class="ico" data-a="mon" data-n="1" aria-label="次の月" style="transform:scaleX(-1)">${ic('back')}</button></div>`;
 
 function shell(){app.className='side';app.innerHTML=`<header><button class="ico" id="bk" data-a="back" aria-label="戻る" hidden>${ic('back')}</button><h1 id="ttl"></h1><button class="ico" data-a="go" data-v="settings" aria-label="設定">${ic('gear')}</button></header><main id="m"></main><nav><img class="logo" src="${LOGO}" width="96" height="110" alt="">${TABS.map(([v,t,i])=>`<button data-a="go" data-v="${v}">${ic(i)}<span>${t}</span></button>`).join('')}</nav>`}
