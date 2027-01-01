@@ -1,7 +1,7 @@
 'use strict';
 // アプリの計算と保存（サーバー版 server.py・analyze.py と同じ決まり）。
 // T.表の名前 は Map。経営者だけの表（own）と、スタッフも読む表（pub）に分け、別々の鍵で保存する。スタッフ側に金額は入らない
-window.OWN=['areas','stores','items','supplies','prices','settings','invoices','oprice','log'];
+window.OWN=['areas','stores','items','supplies','prices','settings','invoices','oprice','log','past'];
 window.PUB=['pstores','pitems','psupplies','days','orders','spots','alerts','safety','locks'];
 // 0.5 は偶数側に丸める（サーバー版と同じ）
 const rd=x=>{const f=Math.floor(x),d=x-f;return d<.5?f:d>.5?f+1:f%2?f+1:f};
@@ -32,15 +32,19 @@ window.CORE=(T,save,isOwner)=>{
   const totals=(ym,D=days(),O=orders())=>{const t=tax(),r={};for(const s of T.stores.values())r[s.id]={sales:0,out:0,labor:0,spot:0,supply:0,rooms:0,days:0};
     for(const d of D)if(d.ym===ym){const x=r[d.store_id];x.sales+=d.sales;x.out+=d.out;x.labor+=d.labor;x.spot+=d.spot_cost;x.rooms+=d.rooms;x.days++}
     for(const o of O)if(o.date.slice(0,7)===ym&&bought.includes(o.status))r[o.store_id].supply+=o.qty*o.price;
-    for(const x of Object.values(r)){for(const k of['sales','out','supply'])x[k]=rd(x[k]*t);x.profit=x.sales-x.out-x.labor-x.spot-x.supply}return r},total=t=>Object.fromEntries(KS.map(k=>[k,rd(sum(Object.values(t),x=>x[k]))]));
+    for(const x of Object.values(r)){for(const k of['sales','out','supply'])x[k]=rd(x[k]*t);}
+    // 過去のPDFから入れた数字（税込）。現場の入力がある月は、入力のほうを使う
+    for(const[id,p]of Object.entries(T.past.get(ym)?.s||{})){const x=r[id];if(!x||x.days)continue;Object.assign(x,p);x.past=1;x.nocost=+(p.labor==null&&p.out==null&&p.spot==null)}
+    for(const x of Object.values(r))x.profit=x.sales-x.out-x.labor-x.spot-x.supply;return r},pastN=t=>{const l=Object.values(t).filter(x=>x.past);return{past:l.length,nocost:l.filter(x=>x.nocost).length}},total=t=>Object.fromEntries(KS.map(k=>[k,rd(sum(Object.values(t),x=>x[k]))]));
   const last6=ym=>[-5,-4,-3,-2,-1,0].map(i=>addMonth(ym,i)),alerts=()=>all('alerts').sort(desc(a=>a.at));
   const O_GET={
     rev:()=>({n:{alert:alerts().filter(a=>!a.drill&&a.at>=day(today(),-1)).length,people:all('spots').filter(p=>p.status==='要判断').length,supply:all('orders').filter(o=>o.status==='申請').length}}),
     home(q){const ym=month(q.ym||today().slice(0,7)),D=days(),O=orders(),t=totals(ym,D,O),td=today(),yd=day(td,-1),g=group(D,d=>d.store_id);
       const ss=stores().map(s=>{const l=(g.get(s.id)||[]).map(d=>d.date);return{id:s.id,name:s.name,area_id:s.area_id,area:areaName(s.area_id),client:s.client,lat:s.lat,lng:s.lng,close:s.close,...t[s.id],today:+l.includes(td),miss:+(l.length>0&&!l.includes(yd)&&l.reduce((a,b)=>a<b?a:b)<yd)}});
       const daily=[...group(D.filter(d=>d.date.slice(0,7)===ym),d=>d.date)].map(([d,l])=>({d,sales:rd(sum(l,x=>x.sales)*tax()),rooms:0})).sort(by(x=>x.d));
-      return{ym,today:td,sum:total(t),months:last6(ym).map(m=>({ym:m,...total(totals(m,D,O))})),stores:ss,daily,feed:D.sort(desc(d=>d.at)).slice(0,12).map(d=>({at:d.at,by:d.by,date:d.date,name:T.stores.get(d.store_id).name,memo:d.memo,own_n:d.own_n,spot_n:d.spot_n,rooms:d.rooms})),
+      return{ym,today:td,sum:{...total(t),...pastN(t)},months:last6(ym).map(m=>{const x=totals(m,D,O);return{ym:m,...total(x),...pastN(x)}}),stores:ss,daily,feed:D.sort(desc(d=>d.at)).slice(0,12).map(d=>({at:d.at,by:d.by,date:d.date,name:T.stores.get(d.store_id).name,memo:d.memo,own_n:d.own_n,spot_n:d.spot_n,rooms:d.rooms})),
         wait:{spots:all('spots').filter(p=>p.status==='要判断').length,orders:all('orders').filter(o=>o.status==='申請').length},alerts:alerts().filter(a=>a.at>=day(td,-1)).slice(0,5),target:num(cf().target),company:cf().company,user:'経営者',demo:0,noprice:stores().filter(s=>!all('items').some(i=>i.store_id===s.id&&i.active&&i.price>0)).length,areas:all('areas')}},
+    past:()=>({today:today(),company:cf().company,stores:stores().map(s=>({id:s.id,name:s.name})),days:[...new Set(days().map(d=>d.store_id+'|'+d.ym))],months:all('past').sort(desc(p=>p.ym)).map(p=>({ym:p.ym,ids:Object.keys(p.s),n:Object.keys(p.s).length,sales:sum(Object.values(p.s),x=>x.sales||0)}))}),
     store(q){const s=own('stores',q.id),ym=month(q.ym||today().slice(0,7)),[a,b]=period(ym,s.close);
       return{store:s,sum:totals(ym)[s.id],ym,d1:a,d2:b,days:days().filter(d=>d.store_id===s.id&&d.date>=a&&d.date<=b).sort(by(d=>d.date)).map(d=>({...d,e:d.qty})),items:all('items').filter(i=>i.store_id===s.id).sort(by(i=>i.sort)),people:T.people.get(s.muni)||null,
         orders:orders().filter(o=>o.store_id===s.id).sort(desc(o=>o.date)).slice(0,30),alerts:alerts().filter(x=>x.stores.includes(s.id)).slice(0,5)}},
@@ -84,7 +88,13 @@ window.CORE=(T,save,isOwner)=>{
   const pubStore=s=>({id:s.id,name:s.name,close:s.close,per_person:s.per_person,active:s.active,sort:s.sort,hazard:s.hazard,shelter:s.shelter}),pubItem=i=>({id:i.id,store_id:i.store_id,name:i.name,unit:i.unit,sort:i.sort,active:i.active}),pubSupply=m=>({id:m.id,name:m.name,unit:m.unit,cat:m.cat,active:m.active,sort:m.sort});
   const price=async(sid,yen,src,shop='',oid='')=>{const id=uid('R');await put('prices',id,{id,supply_id:sid,at:stamp(),yen,shop:text(shop,30),src,oid})};
   const only=()=>bad('この確認版では使えません。本番のサーバーに置くと使えます');
-  const O_POST={password:only,linetest:only,retry:only,rekey:only,ai:only,applicant:only,import:only,
+  const PASTK=['sales','out','labor','spot','supply','rooms'];
+  const O_POST={
+    // 月ごとに1件。全部確かめてから保存する
+    async past(d){const m=new Map;for(const r of(d.rows||[]).slice(0,5000)){const s=own('stores',r.store_id),ym=month(r.ym),v={};if(ym>today().slice(0,7))bad('先の月は入れられません');for(const k of PASTK)if(r.v?.[k]!=null){const n=number(r.v[k],0,1e10,'金額');v[k]=rd(r.ex&&['sales','out','supply'].includes(k)?n*tax():n)}if(!Object.keys(v).length)continue;const p=m.get(ym)||{ym,s:{...T.past.get(ym)?.s}};p.s[s.id]={...p.s[s.id],...v};m.set(ym,p)}
+      if(!m.size)bad('入れる数字がありません');await Promise.all([...m].map(([ym,p])=>put('past',ym,p)));const l=[...m.keys()].sort();await log('過去の数字を取り込み',l.join('・'));return{n:d.rows.length,months:l.length,last:l[l.length-1]}},
+    async pastdel(d){const ym=month(d.ym);if(!T.past.has(ym))bad('見つかりません',404);await put('past',ym,null);T.past.delete(ym);await log('過去の数字を取り消し',ym)},
+    password:only,linetest:only,retry:only,rekey:only,ai:only,applicant:only,import:only,
     async store(d){const old=d.id?own('stores',d.id):null,name=text(d.name,60);if(!name)bad('店舗名を入れてください');if(d.area_id)own('areas',d.area_id);const close=Math.floor(number(d.close??99,1,99,'締日'));if(close>=28&&close<99)bad('締日は1〜27か、月末（99）にしてください');
       const f={name,area_id:text(d.area_id,40),client:text(d.client,80),close,pay_off:Math.floor(number(d.pay_off??1,0,6,'入金月')),addr:text(d.addr),wage:Math.floor(number(d.wage??1200,0,20000,'時給')),per_person:number(d.per_person??12,1,100,'1人の室数'),active:+!!(d.active??1)},id=old?.id||uid('S');
       const s={hazard:{},shelter:{},info:{},muni:'',lat:null,lng:null,sort:Math.max(0,...all('stores').map(x=>x.sort))+1,hist:[{at:'',wage:f.wage}],...old,...f,id};if(old&&old.wage!==f.wage)s.hist=[...old.hist,{at:stamp(),wage:f.wage}];await put('stores',id,s);await put('pstores',id,pubStore(s));
